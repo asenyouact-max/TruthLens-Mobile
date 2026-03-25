@@ -1,0 +1,189 @@
+import React from 'react';
+import {
+  View, Text, StyleSheet, ScrollView,
+  TouchableOpacity, Share
+} from 'react-native';
+import { useRoute, useNavigation } from '@react-navigation/native';
+
+interface SignalBar {
+  label: string;
+  score: number;
+  flags: string[];
+}
+
+export default function ResultScreen() {
+  const route = useRoute<any>();
+  const navigation = useNavigation<any>();
+  const { result } = route.params;
+
+  const isAI: boolean = result.is_ai_generated;
+  const aiConfidence: number = result.ai_confidence;
+  const deceptionScore: number = result.deception_score ?? 0;
+
+  const getRiskLabel = (score: number) => {
+    if (score < 0.35) return { label: 'Low', color: '#4CAF50' };
+    if (score < 0.60) return { label: 'Moderate', color: '#FF9800' };
+    return { label: 'High', color: '#F44336' };
+  };
+
+  const deceptionRisk = getRiskLabel(deceptionScore);
+  const aiRisk = getRiskLabel(aiConfidence);
+
+  const signals: SignalBar[] = isAI ? [
+    { label: 'Visual artifacts', score: result.deepfake_breakdown?.visual_artifacts_score ?? 0, flags: [] },
+    { label: 'Temporal consistency', score: result.deepfake_breakdown?.temporal_consistency_score ?? 0, flags: [] },
+    { label: 'Biological signals', score: result.deepfake_breakdown?.biological_signals_score ?? 0, flags: [] },
+    { label: 'Audio-video sync', score: result.deepfake_breakdown?.av_sync_score ?? 0, flags: [] },
+    { label: 'Metadata forensics', score: result.deepfake_breakdown?.metadata_score ?? 0, flags: [] },
+    { label: 'Frequency artifacts', score: result.deepfake_breakdown?.frequency_artifacts_score ?? 0, flags: [] },
+  ] : [
+    { label: 'Facial expressions', score: result.signal_breakdown?.facial_au_score ?? 0, flags: [] },
+    { label: 'Body language', score: result.signal_breakdown?.body_language_score ?? 0, flags: [] },
+    { label: 'Voice prosody', score: result.signal_breakdown?.voice_prosody_score ?? 0, flags: [] },
+    { label: 'Speech patterns', score: result.signal_breakdown?.nlp_score ?? 0, flags: [] },
+  ];
+
+  const handleShare = async () => {
+    const summary = isAI
+      ? `TruthLens: Video flagged as likely AI-generated (${(aiConfidence * 100).toFixed(0)}% confidence)`
+      : `TruthLens: Deception signal ${deceptionRisk.label} (${(deceptionScore * 100).toFixed(0)}%)`;
+    await Share.share({ message: summary });
+  };
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+
+      {/* Main verdict card */}
+      <View style={[styles.verdictCard, { borderColor: isAI ? '#F44336' : deceptionRisk.color }]}>
+        <Text style={styles.verdictLabel}>
+          {isAI ? 'AI-GENERATED VIDEO' : 'DECEPTION SIGNAL'}
+        </Text>
+        <Text style={[styles.verdictScore, { color: isAI ? '#F44336' : deceptionRisk.color }]}>
+          {isAI
+            ? `${(aiConfidence * 100).toFixed(0)}%`
+            : `${(deceptionScore * 100).toFixed(0)}%`}
+        </Text>
+        <Text style={[styles.verdictRisk, { color: isAI ? '#F44336' : deceptionRisk.color }]}>
+          {isAI ? `${aiRisk.label} AI confidence` : `${deceptionRisk.label} deception signal`}
+        </Text>
+        <Text style={styles.verdictMeta}>
+          {result.frames_analyzed} frames · {result.duration_seconds?.toFixed(1)}s
+        </Text>
+      </View>
+
+      {/* Claude explanation */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Analysis</Text>
+        <Text style={styles.explanation}>{result.explanation}</Text>
+      </View>
+
+      {/* Key observations */}
+      {result.key_observations?.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Key observations</Text>
+          {result.key_observations.map((obs: string, i: number) => (
+            <View key={i} style={styles.observation}>
+              <View style={styles.obsDot} />
+              <Text style={styles.obsText}>{obs}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* Signal breakdown */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>
+          {isAI ? 'Forensic signals' : 'Detection channels'}
+        </Text>
+        {signals.map((sig) => (
+          <View key={sig.label} style={styles.signalRow}>
+            <Text style={styles.signalLabel}>{sig.label}</Text>
+            <View style={styles.barTrack}>
+              <View
+                style={[
+                  styles.barFill,
+                  {
+                    width: `${sig.score * 100}%`,
+                    backgroundColor: getRiskLabel(sig.score).color,
+                  },
+                ]}
+              />
+            </View>
+            <Text style={[styles.signalScore, { color: getRiskLabel(sig.score).color }]}>
+              {(sig.score * 100).toFixed(0)}%
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {/* Disclaimer */}
+      <View style={styles.disclaimer}>
+        <Text style={styles.disclaimerText}>
+          This is a probabilistic analysis tool, not a definitive verdict.
+          Results reflect statistical patterns and should not be used as evidence.
+        </Text>
+      </View>
+
+      {/* Actions */}
+      <View style={styles.actions}>
+        <TouchableOpacity style={styles.shareBtn} onPress={handleShare}>
+          <Text style={styles.shareBtnText}>Share result</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.newBtn} onPress={() => navigation.navigate('Home')}>
+          <Text style={styles.newBtnText}>New analysis</Text>
+        </TouchableOpacity>
+      </View>
+
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0F0F0F' },
+  content: { padding: 20, paddingBottom: 40 },
+  verdictCard: {
+    borderWidth: 1.5, borderRadius: 16,
+    padding: 24, alignItems: 'center', marginBottom: 24,
+    backgroundColor: '#1A1A1A',
+  },
+  verdictLabel: { fontSize: 11, letterSpacing: 2, color: '#666', marginBottom: 8 },
+  verdictScore: { fontSize: 56, fontWeight: '700', lineHeight: 64 },
+  verdictRisk: { fontSize: 16, fontWeight: '600', marginTop: 4 },
+  verdictMeta: { fontSize: 12, color: '#555', marginTop: 8 },
+  section: { marginBottom: 24 },
+  sectionTitle: { fontSize: 13, fontWeight: '600', color: '#666', letterSpacing: 1, marginBottom: 12 },
+  explanation: { fontSize: 15, color: '#CCC', lineHeight: 22 },
+  observation: { flexDirection: 'row', marginBottom: 10, alignItems: 'flex-start' },
+  obsDot: {
+    width: 6, height: 6, borderRadius: 3,
+    backgroundColor: '#7C6FFE', marginTop: 7, marginRight: 10,
+  },
+  obsText: { flex: 1, fontSize: 14, color: '#AAA', lineHeight: 20 },
+  signalRow: {
+    flexDirection: 'row', alignItems: 'center',
+    marginBottom: 12,
+  },
+  signalLabel: { width: 130, fontSize: 13, color: '#888' },
+  barTrack: {
+    flex: 1, height: 6, backgroundColor: '#222',
+    borderRadius: 3, marginHorizontal: 8, overflow: 'hidden',
+  },
+  barFill: { height: '100%', borderRadius: 3 },
+  signalScore: { width: 36, fontSize: 12, textAlign: 'right' },
+  disclaimer: {
+    backgroundColor: '#1A1A1A', borderRadius: 10,
+    padding: 14, marginBottom: 24,
+  },
+  disclaimerText: { fontSize: 12, color: '#555', lineHeight: 18 },
+  actions: { flexDirection: 'row', gap: 12 },
+  shareBtn: {
+    flex: 1, borderWidth: 1, borderColor: '#333',
+    borderRadius: 12, padding: 14, alignItems: 'center',
+  },
+  shareBtnText: { color: '#999', fontSize: 14 },
+  newBtn: {
+    flex: 1, backgroundColor: '#7C6FFE',
+    borderRadius: 12, padding: 14, alignItems: 'center',
+  },
+  newBtnText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
+});
